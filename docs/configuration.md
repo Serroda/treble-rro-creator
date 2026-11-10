@@ -15,6 +15,38 @@ Values are plain shell assignments: `KEY=value` or `KEY="value"`.
 > not "set it to zero". Booleans left out keep the GSI default; numbers left out
 > keep the framework default.
 
+The desktop app shows this file as a form — one row per setting, the switch on
+the left writing exactly that `#`, and the paragraph above the key behind an ⓘ
+button — so none of it has to be typed as bash. It saves only the rows you
+changed; every other line stays as it was. See
+[gui.md](gui.md#the-other-tabs).
+
+Not every tweak is a resource, and those are **not** in this file. The volume
+panel side, the screen timeout and similar Settings values are **live** module
+addons, written by the module on the phone at boot; the 180° rotation flag, the
+navigation-bar padding, the status-bar background and the masked-out notch are
+**overlay** addons the build bakes into the APK. All of them live in
+`src/module/addons.conf` and the app's **Addons** tab — see
+[addons.md](addons.md).
+
+**Building for more than one phone:** this file holds one device. Saved copies
+are profiles — `./build.sh profiles`, `p` in the terminal menu, or **Profiles**
+in the app header. Switching one copies it over `config.env`; nothing else
+changes.
+
+A few rules the tool enforces, so the list always stays usable:
+
+- names are unique, compared ignoring case and extra spaces — "Pixel  8" and
+  "pixel 8" are the same name;
+- there is always at least one profile, and the one in use cannot be deleted;
+- a change that writes `config.env` waits for a running build to finish (the app
+  says so; on the CLI you just run it after the build exits);
+- `out/` is not per profile, so a switch warns when it still holds the previous
+  device's zip. Build again before installing.
+
+The profiles themselves are `stuff/profiles/p1/…` and are git-ignored: they are
+device data, like `config.env`.
+
 ---
 
 ## Checking values before a build
@@ -36,7 +68,7 @@ prints what it finds. `./build.sh check` runs only that preflight:
 
 They are warnings, so the build continues — a value that looks odd can still be
 deliberate. Values that cannot compile at all (a radius of `abc`) are errors in
-[`scripts/resources.sh`](../scripts/resources.sh) and stop the build.
+[`stuff/scripts/resources.sh`](../stuff/scripts/resources.sh) and stop the build.
 
 To see exactly what `config.env` produces without compiling anything:
 
@@ -64,6 +96,9 @@ Java and no signing keys, so it is the quickest way to check a change.
 | `OVERLAY_PACKAGE_SYSTEMUI` | `…r3q.systemui` | Package name of the SystemUI overlay. Auto-derived. |
 | `OVERLAY_PRIORITY` | `628` | Framework overlay priority. Higher wins against other overlays. |
 | `OVERLAY_PRIORITY_SYSTEMUI` | `9999` | SystemUI overlay priority. |
+| `OVERLAY_VERSION` | `1.0` | Version name of the module and both APKs (`module.prop`, `android:versionName`). |
+| `OVERLAY_VERSION_CODE` | `1` | Version code (`module.prop`, `android:versionCode`). Integer; bump it per release. |
+| `MODULE_AUTHOR` | `samsung` | `author=` in `module.prop`. Empty or a placeholder falls back to `DEVICE_MANUFACTURER`. |
 
 ### Choosing the match property
 
@@ -114,6 +149,53 @@ adb shell cmd overlay lookup <package> android:dimen/status_bar_height_default
 # 28.0dip   ← framework default: the overlay is NOT applied
 ```
 
+### The app ranks it from the phone
+
+The **Submission match** card in the Config tab (in *Overlay repo submission*)
+answers this without guessing. **Ask the phone** reads the selected device's
+`getprop` and `getprop -Z` and ranks every property a static overlay can match
+on, then **Use** stages `HW_OVERLAY_MATCH_PROP` / `HW_OVERLAY_MATCH_VALUE` in the
+form — nothing is written until you press **Save**.
+
+It scores each candidate on the two things that decide whether a condition is
+ever satisfied:
+
+| Evidence | What it means |
+|---|---|
+| the value is the phone's codename | `ro.product.vendor.device`, `…odm.device`, `…bootimage.device`, `ro.product.device`, `…system.device`, `…product.device` are read in that order to establish it |
+| the SELinux area (`getprop -Z`) | `build_prop` and `build_vendor_prop` are readable from zygote; `build_bootimage_prop` and `build_odm_prop` often are not, and the property then reads as empty |
+| the property area | the `vendor`, `odm` and `bootimage` areas keep the OEM value when a GSI is installed; `system`, `product` and `system_ext` are replaced with the GSI's own naming |
+| the value itself | build names (`generic`, `mivendor`, `phh_treble`, `missi`-style ROM names, SoC names, the brand) are ruled out, with the reason shown |
+
+A candidate is only **offered** when all three hold: the value is the codename,
+zygote can read the property, and the property lives in an area a GSI does not
+replace. Anything less is shown with the reason it falls short, and the card
+then says the honest thing instead of recommending it:
+
+> *Keep the match you already have* — `DEVICE_PROP_NAME` =
+> `persist.sys.overlay.<codename>`, which the module sets itself, so it always
+> matches.
+
+That is the case on the reference Xiaomi: `ro.product.vendor.device` is
+`mivendor` (shared by a family of devices), `ro.product.odm.device` and
+`…bootimage.device` carry `zephyr` but are usually denied to zygote, and
+`ro.product.device` is readable but would be renamed by a GSI. On the reference
+Samsung every property says `r3q` and the vendor one wins outright, because it
+survives a GSI *and* `build_vendor_prop` is readable.
+
+A wrong match condition is invisible in the result — the overlay enables and
+changes nothing — so the card never stages a condition it cannot argue for; the
+rows stay there for a submission that ships without the module, to be checked
+with `cmd overlay lookup` after flashing.
+
+This only decides the **submission** pair (`HW_OVERLAY_MATCH_PROP`/`_VALUE`). The
+module's own `DEVICE_PROP_NAME` stays `persist.sys.overlay.<codename>`: the
+module sets that property at boot, so it always matches and needs no evidence
+from the phone. That pair has its own card, **Module condition**, under
+*Overlay activation*: **Ask the phone** there reads the codename and **Use**
+stages `persist.sys.overlay.<codename>` = `true` into `DEVICE_PROP_NAME` /
+`DEVICE_PROP_VALUE`, leaving `HW_OVERLAY_MATCH_*` alone.
+
 ---
 
 ## Display
@@ -129,6 +211,7 @@ adb shell cmd overlay lookup <package> android:dimen/status_bar_height_default
 | `STATUS_BAR_DOT_MIN_PADDING` | — | End-side reserve for the privacy dot → `ongoing_appops_dot_min_padding`. Optional. |
 | `HAS_PRIVACY_DOT` | — | `false` disables `config_enablePrivacyDot`, which also removes its end-side reserve. Optional. |
 | `DISPLAY_CUTOUT` | — | SVG path for the notch/punch-hole, ending in `@dp`. Leave commented out for no cutout. |
+| `WATERFALL_EDGE_LEFT` / `_RIGHT` / `_TOP` / `_BOTTOM` | — | Insets the framework keeps clear on a waterfall panel's curved edges → `waterfall_display_{left,right,top,bottom}_edge_size` (framework). This is the left/right gutter apps leave. Optional. |
 
 Take the values from your stock product overlay (`framework-res__auto_generated_rro_product.apk`)
 or from your device tree.
@@ -159,6 +242,31 @@ the final height is the cutout height. Do not lower `STATUS_BAR_HEIGHT` below
 your cutout's safe inset.
 
 See [troubleshooting.md](troubleshooting.md#status-bar-height-does-not-change).
+
+### Waterfall cutout band
+
+On a waterfall panel the glass curves down the sides, and the framework
+reserves a strip there so nothing lands on the bend. Every window keeps its
+content out of that strip, which is the invisible gutter a button, a list or a
+card shows on the left and right — it is not the app's own padding.
+
+The strip is four framework dimens, collected by the array
+`config_mainBuiltInDisplayWaterfallCutout` and returned as
+`DisplayCutout.getWaterfallInsets()`:
+
+```
+waterfall_display_left_edge_size    waterfall_display_top_edge_size
+waterfall_display_right_edge_size   waterfall_display_bottom_edge_size
+```
+
+An overlay can set any of them (`WATERFALL_EDGE_LEFT` and friends); the array
+references the dimens, so overriding one changes the inset without the array
+having to be replaced. Zero removes the gutter on that edge. A layout that
+still looks inset after that is the app's own padding, which a framework
+overlay cannot change.
+
+These are dimens, so a change made in the module WebUI needs the usual reload,
+and a value baked into the zip needs a rebuild.
 
 ### Status bar content padding (start / end)
 
@@ -261,10 +369,17 @@ used.
 | `UDFPS_X` | `540` | Sensor center X in px. Optional. |
 | `UDFPS_Y` | `2145` | Sensor center Y in px. Optional. |
 | `UDFPS_RADIUS` | `114` | Sensor radius in px. Optional. |
+| `UDFPS_COLOR` | `"#ffffff"` | Colour of SystemUI's fingerprint icon (`config_udfpsColor`), `#rrggbb` or `#aarrggbb`. Optional; AOSP's default is opaque white. |
 | `CONFIG_BIOMETRIC_SENSORS` | `"0:2:15"` | Override the sensor list (`id:modality:strength`, `;`-separated). |
 | `HAS_SAMSUNG_FINGERPRINT` | `false` | Samsung Goodix sensors (`persist.sys.phh.samsung_fingerprint`). |
 | `HAS_SAMSUNG_FOD` | `false` | Enable Samsung FOD through `/sys/class/sec/tsp/cmd`. |
 | `CONFIG_DOZE_UDFPS_LONG_PRESS_SENSOR_TYPE` | `"org.lineageos.sensor.udfps"` | Optional: sensor type for long-press while the screen is off. |
+
+> The example values above come from a Samsung A90 5G, not from a universal
+default. Using another device's geometry puts the lock-screen icon away from
+the physical sensor. Measure your own device: `bash stuff/scripts/udfps-probe.sh`
+(or the app's **UDFPS** tab) reads it from the phone, or from an extracted
+firmware tree. See [udfps.md](udfps.md) for what each source means.
 
 `UDFPS_X` / `UDFPS_Y` / `UDFPS_RADIUS` are **all-or-nothing**. When all three are
 set, `config_udfps_sensor_props` is written as a three-item integer array. When
@@ -275,6 +390,12 @@ sensor location), instead of writing an array with empty items — which makes
 > `persist.sys.udfps.*` is **not** read by AOSP, TrebleDroid or PHH. Older
 > versions of this tool wrote those properties; they are gone. The framework
 > array above is the supported mechanism.
+
+`UDFPS_COLOR` is written into the SystemUI overlay, not the framework one. It
+changes the drawn icon only — a grey instead of white spot on a Xiaomi device
+means the panel's local HBM is not being switched on. The module's helper drives
+it on press; check `fod.log` and see
+[udfps.md](udfps.md#the-udfps-icon-colour).
 
 How to find X / Y / radius: [udfps.md](udfps.md).
 
@@ -315,9 +436,9 @@ See [device-extraction.md](device-extraction.md).
 
 | Key | Default | Meaning |
 |---|---|---|
-| `PLATFORM_JAR` | `/usr/share/android-framework-res/framework-res.apk` | Resource dictionary. `build.sh` falls back to `tools/framework-res.apk` automatically. |
-| `PLATFORM_KEY` | `keys/platform.pk8` | Signing key (platform key is shipped). |
-| `PLATFORM_CERT` | `keys/platform.x509.pem` | Certificate matching the key. |
+| `PLATFORM_JAR` | `/usr/share/android-framework-res/framework-res.apk` | Resource dictionary. `build.sh` falls back to `stuff/tools/framework-res.apk` automatically. |
+| `PLATFORM_KEY` | `stuff/keys/platform.pk8` | Signing key (platform key is shipped). |
+| `PLATFORM_CERT` | `stuff/keys/platform.x509.pem` | Certificate matching the key. |
 
 The shipped key is the well-known AOSP test platform key. That is what makes a
 platform-signed overlay work on a GSI; it is not a secret and is not trusted by
@@ -367,7 +488,7 @@ The repo's `tests/tests.sh` rejects a priority that another overlay already
 uses, which is why the submission does not reuse `OVERLAY_PRIORITY` (628 is
 taken). Nothing runs that script for you on the Doze-off fork (its Actions tab
 has no runs), so run it in your clone before opening the pull request. The default is the first free number at or after a device-specific
-start in `scripts/data/treble-overlay-priorities.txt` (a snapshot of the repo);
+start in `stuff/scripts/data/treble-overlay-priorities.txt` (a snapshot of the repo);
 take the number the test script suggests if it differs.
 
 ---
@@ -408,7 +529,7 @@ Anything not in this list can be added to the marked section at the bottom of
 ## Resource audit
 
 Every build checks each generated `type/name` against the resource table in the
-target dictionary (`tools/framework-res.apk`). A name the target does not have
+target dictionary (`stuff/tools/framework-res.apk`). A name the target does not have
 is **not** a compile error — Android silently ignores it — so the build stops
 instead of producing a module that changes nothing:
 
@@ -437,7 +558,7 @@ resources that are present in Android 13 through 16 (for example
 
 `service.sh` and `customize.sh` are generated from `config.env` and your
 `src/vendor/` contents on every build. To add your own post-boot commands, copy
-`templates/service.sh.example` to `src/module/service.sh` and edit it. When that
+`stuff/templates/service.sh.example` to `src/module/service.sh` and edit it. When that
 file exists the build packs it as-is instead of generating one. The same applies
 to `src/module/customize.sh`. Remember to include the generated behaviour you
 still want (overlay enable diagnostics, AOD property, HAL starts) when you take

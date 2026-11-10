@@ -1,0 +1,684 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Treble RRO Creator</title>
+<!-- Inline icon: the window is a webview with no address bar, but Chromium
+     still asks for /favicon.ico, and outside the token prefix that is a 404. -->
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23b93d0e'/><text x='16' y='22' font-size='14' font-weight='700' font-family='sans-serif' fill='%23fff7ef' text-anchor='middle'>TR</text></svg>">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="brand">
+    <span class="mark" aria-hidden="true">TR</span>
+    <div class="brand-text">
+      <h1>Treble RRO Creator</h1>
+      <p id="sub">looking for the clone…</p>
+    </div>
+  </div>
+  <div class="chips">
+    <button class="chip" id="chip-profiles" type="button" title="Saved config.env setups — one per device">
+      <span class="dot" aria-hidden="true"></span><span class="label">Profiles</span>
+    </button>
+    <button class="chip" id="chip-update" type="button" title="Check for updates">
+      <span class="dot" aria-hidden="true"></span><span class="label">Check for updates</span>
+    </button>
+    <button class="chip" id="chip-path" type="button" title="Change the clone folder or the bash binary">
+      <span class="dot" aria-hidden="true"></span><span class="label">Path</span>
+    </button>
+    <span class="chip plain" id="chip-branch">—</span>
+    <span class="chip plain" id="chip-version" hidden>—</span>
+  </div>
+</header>
+
+<nav class="tabs" role="tablist">
+  <button class="tab is-active" data-tab="build" role="tab">Build</button>
+  <button class="tab" data-tab="wrap" role="tab">Wrap</button>
+  <button class="tab" data-tab="config" role="tab">config.env</button>
+  <button class="tab" data-tab="addons" role="tab">Addons</button>
+  <button class="tab" data-tab="files" role="tab">Files</button>
+  <button class="tab" data-tab="device" role="tab">Device</button>
+  <button class="tab" data-tab="udfps" role="tab">UDFPS</button>
+  <button class="tab" data-tab="detect" role="tab">Detect</button>
+  <button class="tab" data-tab="docs" role="tab">Docs</button>
+</nav>
+
+<main>
+  <!-- ---------------------------------------------------------------- build -->
+  <section class="pane is-active" id="pane-build" role="tabpanel">
+    <div class="verbs" id="verbs"></div>
+
+    <div class="row flags" id="flags-row">
+      <span class="row-label">Options</span>
+      <div id="flags" class="flag-list"><span class="muted">none for this command</span></div>
+    </div>
+
+    <div class="row actions">
+      <button class="primary" id="run" type="button" disabled>Run</button>
+      <button id="stop" type="button" disabled>Stop</button>
+      <span class="spacer"></span>
+      <button id="open-out" type="button">Open out/</button>
+      <span class="muted small" id="run-status"></span>
+    </div>
+
+    <div class="logwrap">
+      <div class="logbar">
+        <span id="log-title">Output</span>
+        <button class="link" id="log-clear" type="button">clear</button>
+      </div>
+      <pre id="log" class="log" aria-live="polite"></pre>
+    </div>
+
+    <!-- The file list is the least interesting thing on the page until a build
+         has just finished, so it stays folded at the bottom: the window opens
+         on the buttons and the log instead of scrolling a stale out/. -->
+    <details class="out-fold" id="out-fold">
+      <summary>
+        <span class="row-label">Last build</span>
+        <button class="link hide-out" id="hide-out" type="button" title="Hide last build output">✕</button>
+        <span id="out-summary" class="out-summary">nothing in out/ yet</span>
+      </summary>
+      <div id="out" class="out-list"><span class="muted">nothing in out/ yet</span></div>
+    </details>
+  </section>
+
+  <!-- ----------------------------------------------------------------- wrap -->
+  <!-- Not a build: APKs that already exist are packed into a test module. Kept
+       off the Build pane so the verb list stays about this checkout, and the
+       run still goes to the Build console, because that is where its log is. -->
+  <section class="pane" id="pane-wrap" role="tabpanel">
+    <p class="hint wrap-intro">
+      <b>Wrap an overlay APK.</b> Pack an overlay you already have — from a repo
+      zip, another build, or signed by hand — into a flashable test module for
+      KernelSU, KSU Next, Magisk and APatch. Nothing is compiled and the
+      resource tree is not read: the APKs are copied as they are. The zip lands
+      in <code>out/wrap/</code>, apart from the release builds.
+    </p>
+
+    <div class="card">
+      <h2>Overlay APK <span class="muted small">required</span></h2>
+      <div class="wrap-row">
+        <input id="wrap-overlay" type="text" spellcheck="false" autocomplete="off"
+               placeholder="/path/to/overlay.apk">
+        <button id="wrap-overlay-pick" type="button">Choose…</button>
+      </div>
+      <p class="hint">The framework overlay: the APK that replaces resources in its target package.</p>
+
+      <h2>SystemUI APK <span class="muted small">optional</span></h2>
+      <div class="wrap-row">
+        <input id="wrap-systemui" type="text" spellcheck="false" autocomplete="off"
+               placeholder="/path/to/overlay-systemui.apk">
+        <button id="wrap-systemui-pick" type="button">Choose…</button>
+      </div>
+      <p class="hint">A second overlay for <code>com.android.systemui</code>. Leave it empty to pack only the overlay above.</p>
+
+      <h2>Module id <span class="muted small">optional</span></h2>
+      <div class="wrap-row">
+        <input id="wrap-name" type="text" spellcheck="false" autocomplete="off"
+               placeholder="wrap-my-overlay">
+      </div>
+      <p class="hint">
+        Letters, digits, dots, dashes and underscores, starting with a letter;
+        empty uses <code>wrap-&lt;apk name&gt;</code>.
+      </p>
+    </div>
+
+    <div class="row actions">
+      <button class="primary" id="wrap-run" type="button">Create test module</button>
+      <span class="spacer"></span>
+      <span class="muted small" id="wrap-status"></span>
+    </div>
+
+    <p class="hint">
+      The package names are read from the APKs themselves, and the install check
+      after flashing names those. Packing starts in <b>Build → Output</b>, where
+      the page switches to show the log.
+    </p>
+  </section>
+
+  <!-- --------------------------------------------------------------- config -->
+  <section class="pane" id="pane-config" role="tabpanel">
+    <div class="row actions">
+      <button class="primary" id="cfg-save" type="button" disabled>Save</button>
+      <button id="cfg-check" type="button">Check</button>
+      <button id="cfg-revert" type="button" disabled>Revert</button>
+      <span class="spacer"></span>
+      <button class="link" id="cfg-mode" type="button">edit the raw file</button>
+      <span class="muted small" id="cfg-status"></span>
+    </div>
+
+    <!-- Form view: one row per setting, with the file's own comment behind the
+         ⓘ. The raw textarea is one click away and is what actually gets
+         written, so nothing here can hide a line from the build. -->
+    <div id="cfg-fields" class="cfg-fields"></div>
+    <textarea id="cfg" spellcheck="false" autocomplete="off" autocapitalize="off" hidden></textarea>
+
+    <p class="hint" id="cfg-hint">
+      Saved as <code>config.env</code> in the clone. A line with <code>#</code>
+      in front is off — the switch on the left does that for you, keeping the
+      comment and the order intact. <b>Check</b> runs <code>build.sh check</code>.
+    </p>
+  </section>
+
+  <!-- --------------------------------------------------------------- addons -->
+  <!-- The other half of the module, separate from config.env: live addons are
+       Settings values the module writes at boot (the volume panel side, the
+       screen timeout); overlay addons are resources the build bakes into the
+       APK (180° rotation, the navigation bar inset). Both are chosen here and
+       saved to src/module/addons.conf, which the build packs; the module's own
+       page can still change the live ones on the phone without a rebuild. -->
+  <section class="pane" id="pane-addons" role="tabpanel">
+    <p class="hint addons-intro">
+      <b>Module addons.</b> Choices the module owns, not keys in
+      <code>config.env</code>. <b>Live</b> addons are Settings values the
+      module writes on the phone at every boot — the overlay APK alone does
+      not apply them, and the module's page on the phone can change them later.
+      <b>Overlay</b> addons are baked into the APK, so from here they take
+      effect at the next build and flash — the phone's WebUI can write the same
+      entries into the installed APK without a rebuild. Only what is listed in
+      <code>src/module/addons.conf</code> is enforced, so an addon you leave
+      alone keeps behaving the way the ROM shipped it. <b>default</b> on a row
+      drops it, which is how an addon is removed.
+    </p>
+
+    <div class="addons" id="addons-list"></div>
+
+    <div class="row actions">
+      <button class="primary" id="addons-save" type="button" disabled>Save addons</button>
+      <button id="addons-clear" type="button">Clear all</button>
+      <span class="spacer"></span>
+      <span class="muted small" id="addons-status"></span>
+    </div>
+  </section>
+
+  <!-- ---------------------------------------------------------------- files -->
+  <!-- The workspace: src/ is what the build reads, so this is where a HAL
+       binary, a VINTF fragment or a SELinux rule can be dropped in without
+       leaving the window. "Disable" moves a file to src/.disabled/ — out of
+       the build's sight, but still in the clone and one click from coming
+       back. -->
+  <section class="pane" id="pane-files" role="tabpanel">
+    <div class="files">
+      <aside class="files-side">
+        <div class="files-tools">
+          <button type="button" id="files-upload">Upload files</button>
+          <button type="button" id="files-upload-dir">Upload folder</button>
+          <button type="button" id="files-new">New…</button>
+          <button type="button" id="files-refresh" title="Re-read src/ from disk">↻</button>
+        </div>
+        <p class="files-target" id="files-target">loading src/…</p>
+
+        <div class="files-quick" id="files-quick">
+          <button type="button" data-jump="module/sepolicy.rule">SELinux rules</button>
+          <button type="button" data-jump="vendor/etc/vintf/manifest">VINTF manifests</button>
+        </div>
+
+        <div class="files-tree" id="files-tree" tabindex="0"></div>
+
+        <p class="hint">
+          Click a folder to see what is inside it and make it the target for
+          <b>Upload</b>, <b>Upload folder</b> and <b>New…</b>. Disabling keeps an
+          item in place, greyed: it moves to <code>src/.disabled/</code>, so the
+          build stops seeing it and nothing is lost.
+        </p>
+
+        <input type="file" id="files-input" multiple hidden>
+        <input type="file" id="files-input-dir" webkitdirectory hidden>
+      </aside>
+
+      <div class="files-main">
+        <div class="files-head">
+          <code class="file-path" id="file-path">no file selected</code>
+          <span class="muted small" id="file-status"></span>
+          <span class="spacer"></span>
+          <button class="primary" type="button" id="file-save" disabled>Save</button>
+          <button type="button" id="file-disable" disabled>Disable</button>
+          <button type="button" id="file-delete" disabled>Delete</button>
+        </div>
+
+        <!-- What the app makes of a sepolicy.rule or a VINTF manifest. Hidden
+             for every other file. -->
+        <div class="file-checks" id="file-checks" hidden></div>
+
+        <textarea id="file-editor" spellcheck="false" autocomplete="off" autocapitalize="off" hidden></textarea>
+
+        <!-- What a selected folder holds. The tree is good for the shape of
+             src/, but "what am I about to upload into?" is answered best by the
+             folder itself. -->
+        <div class="folder-view" id="folder-view" hidden>
+          <div class="folder-head">
+            <p class="folder-line">
+              <code id="folder-path">src/</code>
+              <span class="muted small" id="folder-summary"></span>
+            </p>
+            <div class="folder-actions">
+              <button type="button" id="folder-upload">Upload here</button>
+              <button type="button" id="folder-new">New here</button>
+            </div>
+            <p class="hint" id="folder-note">Uploads and new files land here.</p>
+          </div>
+          <div class="folder-list" id="folder-list"></div>
+        </div>
+
+        <div class="file-placeholder" id="file-placeholder">
+          <p class="muted">Pick a file or folder on the left, or drop one on the tree.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- --------------------------------------------------------------- device -->
+  <section class="pane" id="pane-device" role="tabpanel">
+    <div class="card">
+      <h2>adb</h2>
+      <p class="muted" id="adb-status">not checked yet</p>
+      <!-- adb refuses to guess when two phones are attached, so this picker is
+           what every command is told. It is repeated on the two tabs that
+           probe a device, because that is where the choice matters. -->
+      <div class="adb-values device-row">
+        <label>device
+          <select id="adb-device" class="adb-device-select"></select>
+        </label>
+        <button id="adb-devices-reload" type="button">Reload devices</button>
+        <span class="muted small" id="adb-device-note"></span>
+      </div>
+      <div class="row actions">
+        <button id="adb-install" type="button" hidden>Download platform-tools</button>
+        <button id="adb-refresh" type="button">Refresh</button>
+        <span class="spacer"></span>
+        <span class="muted small" id="adb-status-note"></span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Codename and manufacturer</h2>
+      <div class="adb-values">
+        <label>codename <input id="adb-codename" type="text" spellcheck="false" placeholder="r3q"></label>
+        <label>manufacturer <input id="adb-manufacturer" type="text" spellcheck="false" placeholder="samsung"></label>
+        <button id="adb-detect" type="button">Detect from device</button>
+      </div>
+      <!-- Shown after Detect: which property answered, and a way out when the
+           phone reports something that is not its own codename (the GSI's name
+           is the usual one). It points at the codename box it filled. -->
+      <div class="detect-note" id="detect-note" hidden>
+        <p id="detect-source"></p>
+        <button class="link" id="detect-next" type="button">Wrong? Try another command</button>
+      </div>
+      <p class="hint">
+        Filled in from <code>config.env</code>; <b>Detect</b> asks the phone and
+        prefers <code>ro.product.vendor.device</code>, which survives on a GSI
+        when <code>ro.product.device</code> only names the GSI itself.
+      </p>
+    </div>
+
+    <div class="card">
+      <h2>Command</h2>
+      <div class="adb-form">
+        <input id="adb-input" type="text" spellcheck="false" autocomplete="off"
+               placeholder="adb shell getprop ro.product.vendor.device">
+        <button class="primary" id="adb-run" type="button">Run</button>
+        <button id="adb-stop" type="button" disabled>Stop</button>
+      </div>
+      <div class="logwrap device-logwrap">
+        <div class="logbar">
+          <span>Output</span>
+          <button class="link" id="adb-clear" type="button">clear</button>
+        </div>
+        <pre id="adb-console" class="log" aria-live="polite"></pre>
+      </div>
+      <p class="hint">
+        Anything adb understands: <code>devices -l</code>, <code>shell …</code>,
+        <code>pull …</code>. Pipes are the phone's, so
+        <code>shell getprop | grep -i r3q</code> works as written. History:
+        <kbd>↑</kbd> / <kbd>↓</kbd>.
+      </p>
+    </div>
+
+    <div class="card">
+      <h2>Useful commands</h2>
+      <p class="hint">Each one explains what the answer is for, so the output
+        means something the first time.</p>
+      <input id="adb-search" class="filter-input" type="text" placeholder="Filter commands…" autocomplete="off">
+      <div id="adb-presets" class="presets"></div>
+    </div>
+
+    <div class="card">
+      <h2>Pull what the build needs</h2>
+      <p class="hint">
+        Both write into <code>stuff/tools/</code> and report in the console above, so
+        they can be stopped half way. The vendor tarball is not extracted for
+        you: <code>docs/device-extraction.md</code> explains why it has to be
+        unpacked one level above <code>src/vendor</code>.
+      </p>
+      <div class="row actions">
+        <button data-extract="framework-res" type="button">Pull framework-res.apk</button>
+        <button data-extract="vendor" type="button">Pull full vendor (root)</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ---------------------------------------------------------------- udfps -->
+  <!-- The in-display fingerprint question is different from the rest of the
+       overlay: the coordinates are not a style choice, they are where the
+       sensor physically is. So this pane asks rather than offers defaults, and
+       it says which source each answer came from. -->
+  <section class="pane" id="pane-udfps" role="tabpanel">
+    <div class="card">
+      <h2>In-display fingerprint</h2>
+      <p class="hint">
+        Writes <code>UDFPS_X</code>, <code>UDFPS_Y</code>, <code>UDFPS_RADIUS</code>
+        and <code>HAS_UDFPS=true</code>. The sensor's geometry is not a style
+        value: a guess puts the lock-screen icon next to the sensor, where no
+        finger can reach it.
+      </p>
+      <div class="row actions">
+        <button class="primary" id="udfps-detect" type="button">Read from the connected phone</button>
+        <label class="device-pick">device <select id="udfps-device-pick" class="adb-device-select"></select></label>
+      </div>
+      <p class="hint" id="udfps-device">
+        Works on the OEM ROM and on a GSI. On a GSI the vendor FOD properties
+        and the flashed device overlay usually survive, so they are read from
+        there instead of the system partition.
+      </p>
+    </div>
+
+    <div class="card">
+      <h2>From firmware files</h2>
+      <div class="adb-form">
+        <input id="udfps-path" type="text" spellcheck="false" autocomplete="off"
+               placeholder="super.img, a Samsung AP file, or a ROM folder">
+        <button id="udfps-pick" type="button" class="pick" title="Choose a super.img, a Samsung AP file, or a partition image">File…</button>
+        <button id="udfps-pick-dir" type="button" class="pick" title="Choose the ROM folder or a tree you already unpacked">Folder…</button>
+        <button id="udfps-scan" type="button">Scan firmware</button>
+      </div>
+      <p class="hint">
+        Point it at a fastboot ROM's <code>super.img</code>, a Samsung
+        <code>AP_*.tar.md5</code>, the ROM folder, or a tree you already
+        unpacked. A bare image is unpacked first — <code>super</code>,
+        <code>sparse</code>, <code>lz4</code>, <code>erofs</code> and
+        <code>ext4</code> are read by the app itself, so nothing has to be
+        downloaded or installed for it.
+      </p>
+    </div>
+
+    <div class="card" id="udfps-results" hidden>
+      <h2>Answers</h2>
+      <p class="muted small" id="udfps-summary"></p>
+      <div class="udfps-table-wrap">
+        <table class="udfps-table">
+          <thead>
+            <tr><th></th><th>Source</th><th>X</th><th>Y</th><th>Radius</th><th>Confidence</th></tr>
+          </thead>
+          <tbody id="udfps-rows"></tbody>
+        </table>
+      </div>
+      <p class="hint" id="udfps-detail"></p>
+      <div class="row actions">
+        <button class="primary" id="udfps-apply" type="button" disabled>Use the selected values</button>
+        <span class="muted small" id="udfps-applied"></span>
+      </div>
+      <div id="udfps-warnings" class="udfps-notes"></div>
+      <div id="udfps-notes" class="udfps-notes"></div>
+      <details class="out-fold" id="udfps-files-fold" hidden>
+        <summary><span class="row-label">What was read</span></summary>
+        <div id="udfps-files" class="udfps-files"></div>
+      </details>
+      <pre id="udfps-log" class="log" hidden></pre>
+    </div>
+  </section>
+
+  <!-- --------------------------------------------------------------- detect -->
+  <!-- The values the overlay copies from the panel: cutout, corner radius,
+       status bar height, refresh rates. Unlike a style, each is a fact about
+       this phone, and the page shows which source said so — dumpsys, a
+       framework resource, an OEM overlay, or an unpacked ROM. -->
+  <section class="pane" id="pane-detect" role="tabpanel">
+    <div class="card">
+      <h2>Automatic detection</h2>
+      <p class="hint">
+        Reads the display settings the overlay has to match and offers each
+        answer with its source. Tick the ones to keep and write them to
+        <code>config.env</code>. Nothing is written until you do.
+      </p>
+      <div class="row actions">
+        <button class="primary" id="detect-run" type="button">Read from the connected phone</button>
+        <label class="device-pick">device <select id="detect-device-pick" class="adb-device-select"></select></label>
+      </div>
+      <p class="hint" id="detect-device">
+        Works on the OEM ROM and on a GSI: the panel's corner radius and refresh
+        rates come from the display hardware, the cutout and status bar also
+        have to be read from the ROM — on a GSI the OEM's own values are gone
+        with the OEM system partition.
+      </p>
+    </div>
+
+    <div class="card">
+      <h2>From firmware files</h2>
+      <div class="adb-form">
+        <input id="detect-path" type="text" spellcheck="false" autocomplete="off"
+               placeholder="super.img, a Samsung AP file, or a ROM folder">
+        <button id="detect-pick" type="button" class="pick" title="Choose a super.img, a Samsung AP file, or a partition image">File…</button>
+        <button id="detect-pick-dir" type="button" class="pick" title="Choose the ROM folder or a tree you already unpacked">Folder…</button>
+        <button id="detect-scan" type="button">Scan firmware</button>
+      </div>
+      <p class="hint">
+        The only source that still has the OEM's cutout path and landscape
+        status bar when a GSI has replaced the system partition. Point it at a
+        fastboot ROM's <code>super.img</code>, a Samsung
+        <code>AP_*.tar.md5</code>, the ROM folder, or a tree you already
+        unpacked: a bare image is unpacked first, by the app, with no
+        <code>lpunpack</code> or <code>simg2img</code> to install.
+      </p>
+    </div>
+
+    <div class="card" id="detect-results" hidden>
+      <h2>Answers</h2>
+      <p class="muted small" id="detect-summary"></p>
+      <div class="udfps-table-wrap">
+        <table class="udfps-table detect-table">
+          <thead>
+            <tr><th></th><th>Setting</th><th>Value</th><th>Source</th><th>Confidence</th></tr>
+          </thead>
+          <tbody id="detect-rows"></tbody>
+        </table>
+      </div>
+      <p class="hint" id="detect-detail"></p>
+      <div class="row actions">
+        <button class="primary" id="detect-apply" type="button" disabled>Write the ticked values</button>
+        <span class="muted small" id="detect-applied"></span>
+      </div>
+      <div id="detect-warnings" class="udfps-notes"></div>
+      <div id="detect-notes" class="udfps-notes"></div>
+      <details class="out-fold" id="detect-files-fold" hidden>
+        <summary><span class="row-label">What was read</span></summary>
+        <div id="detect-files" class="udfps-files"></div>
+      </details>
+      <pre id="detect-log" class="log" hidden></pre>
+    </div>
+
+    <!-- power_profile.xml is a file, not a value: the tab extracts it and hands
+         it back as source XML, so it can be reviewed before it replaces the
+         placeholder the build ships. -->
+    <div class="card">
+      <h2>Power profile</h2>
+      <p class="hint">
+        Reads <code>res/xml/power_profile.xml</code> from the enabled overlay or
+        <code>framework-res.apk</code> and turns the compiled form back into a
+        source file. The build compiles it as-is; without it the ROM's own
+        profile is used, which on a GSI is the GSI's.
+      </p>
+      <div class="row actions">
+        <button class="primary" id="power-read" type="button">Read from the connected phone</button>
+        <button id="power-folder" type="button">Read from the folder</button>
+      </div>
+      <p class="muted small" id="power-summary"></p>
+      <pre id="power-preview" class="log" hidden></pre>
+      <div class="row actions">
+        <button class="primary" id="power-save" type="button" disabled>Save to src/framework/res/xml/power_profile.xml</button>
+        <span class="muted small" id="power-saved"></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ----------------------------------------------------------------- docs -->
+  <section class="pane" id="pane-docs" role="tabpanel">
+    <div class="docs">
+      <nav class="docs-nav" id="docs-nav"></nav>
+      <article class="docs-body" id="docs-body">
+        <p class="muted">Pick a page.</p>
+      </article>
+    </div>
+  </section>
+</main>
+
+<dialog id="settings">
+  <form method="dialog" id="settings-form">
+    <h2>Paths</h2>
+
+    <label for="set-clone">Clone folder</label>
+    <input id="set-clone" type="text" spellcheck="false" placeholder="C:\Users\you\treble-rro-creator">
+    <p class="hint">The folder holding <code>build.sh</code> and <code>stuff/scripts/</code>.</p>
+
+    <label for="set-bash">bash</label>
+    <input id="set-bash" type="text" spellcheck="false" placeholder="C:\Program Files\Git\bin\bash.exe">
+    <p class="hint">
+      Git Bash on Windows. WSL's <code>bash</code> is rejected: it cannot run the
+      native Android tools.
+    </p>
+
+    <p class="error" id="set-error" hidden></p>
+
+    <menu>
+      <button type="button" id="set-cancel">Cancel</button>
+      <button value="save" class="primary" id="set-save">Save</button>
+    </menu>
+  </form>
+</dialog>
+
+<!-- New file / folder. One dialog for both, because the only difference is one
+     select: a folder, an empty file, or one of the two templates the app is
+     here to help with (a VINTF fragment, a sepolicy starter). -->
+<dialog id="file-new">
+  <form method="dialog" id="file-new-form">
+    <h2 id="file-new-title">New file</h2>
+    <p class="muted small" id="file-new-where"></p>
+
+    <label for="file-new-kind">Create</label>
+    <select id="file-new-kind">
+      <option value="file">an empty file</option>
+      <option value="dir">a folder</option>
+      <option value="aidl">a VINTF manifest (AIDL template)</option>
+      <option value="hidl">a VINTF manifest (HIDL template)</option>
+      <option value="sepolicy">SELinux rules (starter template)</option>
+    </select>
+
+    <label for="file-new-name">Name</label>
+    <input id="file-new-name" spellcheck="false" placeholder="android.hardware.biometrics.fingerprint.xml">
+    <p class="hint" id="file-new-hint">The HAL name is taken from the file name.</p>
+
+    <p class="error" id="file-new-error" hidden></p>
+
+    <menu>
+      <button type="button" id="file-new-cancel">Cancel</button>
+      <button type="submit" class="primary">Create</button>
+    </menu>
+  </form>
+</dialog>
+
+<!-- Deleting cannot be undone, so it is the one question the app insists on.
+     The destructive button is on the left and Cancel is on the right, styled as
+     the primary action and focused when the dialog opens: a stray Enter keeps
+     the file. -->
+<dialog id="confirm">
+  <form method="dialog">
+    <h2 id="confirm-title">Delete?</h2>
+    <p class="muted" id="confirm-text"></p>
+    <menu>
+      <button type="button" class="danger" id="confirm-yes">Delete</button>
+      <button type="button" class="primary" id="confirm-no">Cancel</button>
+    </menu>
+  </form>
+</dialog>
+
+<!-- Update: what is waiting upstream, and what pulling it would do to the files
+     that were edited here. The second part is the whole point — a pull that
+     overwrites config.env would take the device settings with it. -->
+<!-- Installing packages needs root, and the child has no terminal for sudo to
+     ask in. This is the one question the app answers itself: the password is
+     handed to sudo -A through stuff/scripts/sudo-askpass.sh for that run only
+     and kept in memory for the window's lifetime. -->
+<dialog id="sudo">
+  <form method="dialog" id="sudo-form">
+    <h2>Install the build tools</h2>
+    <p class="muted">
+      Installing the missing tools needs root. Enter the password sudo would
+      ask for; it stays in this window and is used for the install only.
+    </p>
+
+    <label for="sudo-password">sudo password</label>
+    <input id="sudo-password" type="password" autocomplete="current-password" spellcheck="false">
+
+    <p class="error" id="sudo-error" hidden></p>
+
+    <menu>
+      <button type="button" id="sudo-cancel">Cancel</button>
+      <button type="submit" class="primary">Install</button>
+    </menu>
+  </form>
+</dialog>
+
+<dialog id="profiles">
+  <form method="dialog" id="profiles-form">
+    <h2>Device profiles</h2>
+    <p class="muted" id="prof-note">
+      config.env holds one phone at a time. A profile is a saved copy of it, so a
+      second device does not mean a second config.env to keep track of.
+    </p>
+
+    <div class="prof-list" id="prof-list"></div>
+
+    <p class="error" id="prof-error" hidden></p>
+
+    <div class="prof-new">
+      <input id="prof-new-name" type="text" maxlength="40" spellcheck="false"
+             placeholder="name for the new profile">
+      <button type="button" id="prof-new">New profile</button>
+    </div>
+    <p class="hint" id="prof-new-hint">Starts as a copy of the current config.env — change the device, keep the rest.</p>
+
+    <menu>
+      <button type="button" id="prof-close">Done</button>
+    </menu>
+  </form>
+</dialog>
+
+<dialog id="update">
+  <form method="dialog" id="update-form">
+    <h2>Update available</h2>
+    <p class="muted" id="upd-head">checking…</p>
+
+    <p class="upd-label" id="upd-files-label" hidden>Files the update changes</p>
+    <pre class="device-log" id="upd-files" hidden></pre>
+
+    <div id="upd-clash" hidden>
+      <p class="upd-label">Your uncommitted edits in those files</p>
+      <pre class="device-log" id="upd-clash-files"></pre>
+      <p class="hint" id="upd-clash-note"></p>
+    </div>
+
+    <pre class="device-log" id="upd-output" hidden></pre>
+    <p class="error" id="upd-error" hidden></p>
+
+    <menu>
+      <button type="button" id="upd-later">Later</button>
+      <button type="button" class="primary" id="upd-go">Update now</button>
+    </menu>
+  </form>
+</dialog>
+
+<script src="app.js"></script>
+</body>
+</html>

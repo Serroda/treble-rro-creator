@@ -25,7 +25,7 @@ This project already builds that source tree:
 Preview without building:
 
 ```bash
-./scripts/hardware-overlay.sh plan
+./stuff/scripts/hardware-overlay.sh plan
 ```
 
 The [How to create an overlay?](https://github.com/TrebleDroid/treble_experimentations/wiki/How-to-create-an-overlay%3F)
@@ -170,6 +170,17 @@ HW_OVERLAY_MATCH_VALUE="what getprop printed"
 every OTA makes the overlay stop matching. An empty `HW_OVERLAY_MATCH_PROP`
 submits an always-active overlay — only sensible for a property-less device.
 
+**Do not assume the vendor property holds your codename.** On the reference
+Xiaomi, `ro.product.vendor.device` is `mivendor` — shared by a whole family of
+Xiaomi builds — while `ro.product.device` is the actual codename `zephyr`. A
+value copied from `DEVICE_CODENAME` would never match, and `mivendor` would
+match other devices. The Config tab's **Submission match** card asks the phone and
+ranks what actually works: it reads `ro.product.device`-style properties, drops
+build names like `mivendor`/`generic`/`phh_treble`, weighs whether the property
+survives a GSI against whether zygote can read its SELinux area, and stages
+`HW_OVERLAY_MATCH_PROP`/`_VALUE` for you
+([how it decides](configuration.md#choosing-the-match-property)).
+
 ### 2. Only values the product overlay actually differs on
 
 The GSI already has the vendor overlay; an overlay in this repo only has to
@@ -192,7 +203,7 @@ module) is not reused for the submission: its default, 628, is already taken by
 four overlays in the repo.
 
 The build picks a free number from a snapshot of the repo's priorities
-(`scripts/data/treble-overlay-priorities.txt`), starting at a value derived from
+(`stuff/scripts/data/treble-overlay-priorities.txt`), starting at a value derived from
 the device name. Override it with `HW_OVERLAY_PRIORITY` in `config.env` — or take
 the number `tests/tests.sh` prints for you, which is authoritatively up to date.
 
@@ -351,7 +362,7 @@ match property (that is why `Asus/Rog5_5s` is a single folder for the ROG 5 and
   tree. A resource name that only exists on your Android version fails their
   test against AOSP, so it has to be dropped from the submission (the module can
   keep it).
-- `scripts/data/treble-overlay-priorities.txt` is a snapshot. The repo adds
+- `stuff/scripts/data/treble-overlay-priorities.txt` is a snapshot. The repo adds
   overlays continuously; run their `tests/tests.sh` before opening the PR.
 - The repo's resource-name check (`tests/knownKeys`) is maintained by hand and
   is not complete — Doze-off's copy is ahead of upstream's but still missing
