@@ -5,6 +5,7 @@
 stuff/build/
 out/
 build/
+productFrame/
 tools/
 *.apk
 *.apk.idsig
