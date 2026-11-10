@@ -4,6 +4,8 @@
 # for them.
 stuff/build/
 out/
+build/
+tools/
 *.apk
 *.apk.idsig
 *.zip
