@@ -32,7 +32,7 @@ stuff/backups/
 # back when the root has none (ensure_config in stuff/scripts/common.sh), and
 # stuff/templates/recoveries/config.env is the shipped default. config.env.example
 # is tracked: it is the filled-in reference.
-config.env
+# config.env
 
 # Saved profiles: each one is a copy of config.env, so it is device data like
 # config.env itself. The script that makes them is tracked; the folders are not.
