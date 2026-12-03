@@ -10,6 +10,10 @@
 -->
 <resources>
 
-    <!-- (Empty — all values generated dynamically) -->
+    <!-- The Infinity X product RRO that enables this on the GSI fails to load
+         its idmap in SystemUI, so the base value (false) wins and Settings
+         hides the lock screen shortcut customization. This overlay is already
+         loaded, so it can enable the feature reliably. -->
+    <bool name="custom_lockscreen_shortcuts_enabled">true</bool>
 
 </resources>
