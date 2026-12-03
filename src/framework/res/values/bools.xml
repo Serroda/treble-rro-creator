@@ -25,12 +25,6 @@
     <!-- Security: Lock screen rotation -->
     <bool name="config_enableLockScreenRotation">true</bool>
 
-    <!-- Multi-user support -->
-    <bool name="config_enableMultiUserUI">true</bool>
-
-    <!-- Cell broadcast app links -->
-    <bool name="config_cellBroadcastAppLinks">true</bool>
-
     <!-- Wifi Display -->
     <bool name="config_enableWifiDisplay">true</bool>
 
